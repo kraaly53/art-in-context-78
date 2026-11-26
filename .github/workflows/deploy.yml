@@ -78,7 +78,7 @@ jobs:
             bad=""
             for f in $FILES; do
               local_size=$(stat -c %s "$f")
-              remote_size=$(awk -v f="$f" '{n=$NF; sub(".*/","",n)} n==f {print $5}' /tmp/remote.txt)
+              remote_size=$(awk -v f="$f" '{n=$NF; sub(".*/","",n)} n==f {for(i=2;i<NF;i++) if($(i+1) ~ /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)$/){print $i; exit}}' /tmp/remote.txt)
               echo "$f local=$local_size remote=${remote_size:-missing}"
               [ "$local_size" = "$remote_size" ] || bad="$bad $f"
             done
