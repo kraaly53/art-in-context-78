@@ -61,21 +61,30 @@ jobs:
           done
           echo "Upload failed after 5 attempts"; exit 1
 
-      # Earlier failed runs uploaded the whole repo into /art/. Remove those
-      # leftovers (harmless if they are already gone).
-      - name: Remove leftovers from earlier failed uploads
-        if: success()
+      # Some uploads get cut off by the host but still report success, leaving
+      # empty or partial files (artists.js was 0 bytes). Compare every
+      # top-level file's size with the server and re-upload until they match.
+      - name: Verify uploaded file sizes
         env:
           FTP_HOST: ${{ secrets.FTP_SECRET }}
           FTP_USER: ${{ secrets.FTP_USERNAME }}
           FTP_PASS: ${{ secrets.FTP_PASSWORD }}
           REMOTE_DIR: /mstrudeau.com/art
         run: |
-          lftp -u "$FTP_USER","$FTP_PASS" -p 21 "$FTP_HOST" <<EOF || true
-          set ftp:ssl-allow no
-          set cmd:fail-exit no
-          cd $REMOTE_DIR
-          rm -r -f dist scripts tests .github
-          rm -f ARTIST-INVENTORY.md ARTWORK-COVERAGE.json ARTWORK-COVERAGE.md EDUCATIONAL-USE.md FEATURED-WORKS.json FEATURED-WORKS.md IMAGE-CREDITS.json IMAGE-CREDITS.md IMAGE-PERMISSIONS.md LICENSE SCHOOL-CONTENT-REVIEW.json SCHOOL-CONTENT-REVIEW.md SOURCES-AND-TEACHING-NOTES.md TEST-REPORT.md TIMELINE-SOURCES.md .gitignore .ftp-deploy-sync-state.json
-          bye
-          EOF
+          cd dist
+          FILES="index.html styles.css app.js artists.js activity.js timeline.js robots.txt credits.txt favicon.ico favicon.svg"
+          for attempt in 1 2 3 4 5; do
+            lftp -u "$FTP_USER","$FTP_PASS" -p 21 "$FTP_HOST" -e "set ftp:ssl-allow no; cls -l --block-size=1 $REMOTE_DIR/; bye" > /tmp/remote.txt || true
+            bad=""
+            for f in $FILES; do
+              local_size=$(stat -c %s "$f")
+              remote_size=$(awk -v f="$f" '{n=$NF; sub(".*/","",n)} n==f {print $5}' /tmp/remote.txt)
+              echo "$f local=$local_size remote=${remote_size:-missing}"
+              [ "$local_size" = "$remote_size" ] || bad="$bad $f"
+            done
+            [ -z "$bad" ] && { echo "All files verified"; exit 0; }
+            echo "Re-uploading:$bad"
+            lftp -u "$FTP_USER","$FTP_PASS" -p 21 "$FTP_HOST" -e "set ftp:ssl-allow no; set net:max-retries 10; set xfer:clobber yes; cd $REMOTE_DIR; $(for f in $bad; do printf 'put %s; ' "$f"; done) bye" || true
+            sleep 10
+          done
+          echo "Files still do not match after 5 attempts:$bad"; exit 1
