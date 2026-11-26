@@ -69,7 +69,7 @@ jobs:
           FTP_HOST: ${{ secrets.FTP_SECRET }}
           FTP_USER: ${{ secrets.FTP_USERNAME }}
           FTP_PASS: ${{ secrets.FTP_PASSWORD }}
-          REMOTE_DIR: /ryanruttan.com/art
+          REMOTE_DIR: /mstrudeau.com/art
         run: |
           lftp -u "$FTP_USER","$FTP_PASS" -p 21 "$FTP_HOST" <<EOF || true
           set ftp:ssl-allow no

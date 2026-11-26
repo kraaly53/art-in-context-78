@@ -1,0 +1,36 @@
+name: Diagnose live site
+
+on:
+  workflow_dispatch:
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install lftp
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+      - name: List FTP server
+        env:
+          FTP_HOST: ${{ secrets.FTP_SECRET }}
+          FTP_USER: ${{ secrets.FTP_USERNAME }}
+          FTP_PASS: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          lftp -u "$FTP_USER","$FTP_PASS" -p 21 "$FTP_HOST" <<EOF || true
+          set ftp:ssl-allow no
+          set cmd:fail-exit no
+          echo "=== root"
+          cls -la /
+          echo "=== /mstrudeau.com"
+          cls -la /mstrudeau.com
+          echo "=== /mstrudeau.com/art (top level)"
+          cls -la /mstrudeau.com/art
+          bye
+          EOF
+      - name: Fetch live URLs
+        run: |
+          for u in https://mstrudeau.com/art/ http://mstrudeau.com/art/ https://www.mstrudeau.com/art/ https://mstrudeau.com/ https://ryanruttan.com/art/; do
+            echo "=== $u"
+            curl -sS -o /tmp/body -D - -m 20 -L --max-redirs 5 "$u" | grep -iE '^(HTTP|location|server)' || true
+            head -c 300 /tmp/body 2>/dev/null; echo
+          done
+          echo "=== DNS"; dig +short mstrudeau.com; dig +short www.mstrudeau.com; dig +short ryanruttan.com
